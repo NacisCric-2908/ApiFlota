@@ -2,6 +2,22 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto usa [versionado semántico](https://semver.org/lang/es/): un cambio incompatible del contrato sube la versión mayor y se avisa a los grupos consumidores antes de publicarlo.
 
+## [1.0.1] - 2026-12-02
+
+Sin cambios en el comportamiento de la API: solo contrato y documentación para el gateway real del clúster.
+
+### Agregado
+
+- **Contrato OpenAPI 3.0.3** (`docs/openapi-3.0.3.json`), convertido del 3.1 con `scripts/openapi_30.py` (solo biblioteca estándar). Azure API Management no importa 3.1. `make openapi` genera los dos.
+
+### Cambiado
+
+- La documentación apunta al gateway real del clúster: **Azure API Management** en `https://rodar-api-gateway.azure-api.net`, prefijos `/flota` (CRUD) y `/flota-mid` (MID), **sin token** por ahora (`docs/integracion.md` §0 y §13, `docs/README.md`).
+
+### Corregido
+
+- Enlace roto en `docs/despliegue-azure.md` (ancla de la sección 6).
+
 ## [1.0.0] - 2026-11-22
 
 Primera versión estable del **API CRUD de Flota** (clúster Rodar).

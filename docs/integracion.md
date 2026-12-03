@@ -4,16 +4,26 @@ Para los grupos que consumen este servicio (MID de Viajes y zonas, MID de Flota,
 
 ## 0. Datos de conexión
 
-> **Pendiente del líder del gateway:** completar esta tabla cuando el gateway esté desplegado. El resto de la guía no cambia.
+**El gateway del clúster es Azure API Management** (lo administra Jan, líder del gateway). Hoy **no pide token**: basta con llamar a la URL con el prefijo correcto. El gateway agrega por su cuenta la cabecera `X-Gateway-Secret` y quita el prefijo antes de reenviar.
 
 | Dato | Valor |
 | --- | --- |
-| URL base del gateway | _por completar_ |
-| Pedir un token | `POST {gateway}/token` (OAuth2 *client credentials*; forma exacta que publique el gateway) |
-| Prefijo de Flota | `/flota` (el gateway lo quita al reenviar) |
-| `client_id` y secreto de su MID | _por completar (los entrega el líder del gateway a cada grupo)_ |
-| Alcances de Flota | `vehiculos:leer`, `vehiculos:escribir` |
-| Probar sin gateway | Sección 9: levantar Flota local con `make up` |
+| URL base del gateway | `https://rodar-api-gateway.azure-api.net` |
+| Prefijo del CRUD de Flota | `/flota` (el gateway lo quita: `GET {gateway}/flota/vehiculos` llega aquí como `GET /vehiculos`) |
+| Prefijo del MID de Flota | `/flota-mid` (otro servicio: `GET {gateway}/flota-mid/recomendaciones/vehiculo`, `GET {gateway}/flota-mid/flota/alertas`) |
+| Token | **No se pide hoy.** `POST {gateway}/token` responde 404. El modelo de token y alcances (abajo, sección 3) es el que pide el enunciado; está implementado en el repositorio `ApiGateway` y se puede encender en el APIM más adelante |
+| Contrato para importar en el APIM | [`openapi-3.0.3.json`](openapi-3.0.3.json) (API Management no acepta 3.1; el original es [`openapi.json`](openapi.json)) |
+| Alcances de Flota (si se enciende el token) | `vehiculos:leer`, `vehiculos:escribir` (CRUD) · `recomendaciones:leer`, `alertas:leer` (MID) |
+| Ambiente de pruebas de Flota | El mismo gateway: Flota arranca con los 30 vehículos semilla. Ver la sección 9 |
+
+```bash
+GATEWAY=https://rodar-api-gateway.azure-api.net
+curl "$GATEWAY/flota/health"
+curl "$GATEWAY/flota/vehiculos/veh-0001"
+curl "$GATEWAY/flota/vehiculos?lat=4.711&lng=-74.0721&radioMetros=300&estado=disponible"
+```
+
+Si algún día se enciende el token, solo cambia esto: primero se pide (`POST {gateway}/token` con `grant_type=client_credentials`, `client_id`, `client_secret`, como formulario; dura 15 minutos) y se envía `Authorization: Bearer <access_token>` en cada petición.
 
 ## 1. Quién usa qué
 
@@ -27,13 +37,13 @@ Para los grupos que consumen este servicio (MID de Viajes y zonas, MID de Flota,
 
 Toda llamada entre grupos pasa por el **API Gateway**. El servicio no es accesible directamente y rechaza con `401` cualquier petición que no traiga la cabecera `X-Gateway-Secret` correcta (la agrega el gateway al reenviar; **los consumidores no la envían ni la conocen**).
 
-- Este servicio publica sus rutas **sin prefijo** (`/vehiculos`). Se asume que el gateway las expone bajo `/flota` y quita el prefijo al reenviar (`GET {gateway}/flota/vehiculos` llega aquí como `GET /vehiculos`). Confirmarlo con el líder del gateway.
-- Para probar en local, sin gateway: ver la sección 9.
+- Este servicio publica sus rutas **sin prefijo** (`/vehiculos`). El gateway las expone bajo `/flota` y quita el prefijo al reenviar (`GET {gateway}/flota/vehiculos` llega aquí como `GET /vehiculos`). Confirmado en el APIM del clúster.
+- **Flota es un servicio independiente, desplegado en la nube.** No hay nada que instalar, clonar ni levantar: se consume por el gateway con el token de su MID. Para probar, vea la sección 9 (ambiente de pruebas) y la sección 12 (respuestas simuladas).
 - **Llamada entre el MID de Flota y su propio CRUD (S2S, dentro del mismo entorno, sin pasar por el gateway):** también debe enviar la cabecera `X-Gateway-Secret` con el valor de `GATEWAY_SECRET` de Flota.
 
 ## 3. Autenticación y alcances
 
-El gateway emite los tokens (ruta `/token`, credenciales por MID) y valida token y alcances **antes** de reenviar. Este servicio no vuelve a validarlos; solo los declara en el contrato (`security` de cada operación).
+**Estado actual:** el APIM del clúster no pide token (sección 0). Lo que sigue describe el diseño pedido por el enunciado, ya implementado en el repositorio `ApiGateway`. En ese diseño, el gateway emite los tokens (ruta `/token`, credenciales por MID) y valida token y alcances **antes** de reenviar. Este servicio no vuelve a validarlos; solo los declara en el contrato (`security` de cada operación).
 
 | Alcance | Permite |
 | --- | --- |
@@ -201,15 +211,19 @@ Datos de APIs de terceros sobre la ubicación del vehículo. Traen `origen` (`ex
 | 503 | `servicio_externo_no_disponible` | Cae un tercero (solo clima y dirección) | `{ "servicio": "open-meteo", "motivo": "http_503" }` |
 | 500 | `error_interno` | Falla inesperada | `{}` |
 
-## 9. Probar en local, sin gateway
+## 9. Probar contra Flota
 
-```bash
-git clone <repo> && cd ApiFlota
-make up                    # MongoDB + API en http://localhost:8000 (con 30 vehículos semilla)
-curl -H "X-Gateway-Secret: cambiar-este-secreto" "http://localhost:8000/vehiculos?tamano=2"
-```
+Flota se consume como un servicio: **no hay que instalar, clonar ni levantar nada**. Hay dos formas de probar su integración:
 
-Solo en local se envía `X-Gateway-Secret` (el valor de `GATEWAY_SECRET` del `.env`). Swagger UI queda en <http://localhost:8000/docs>. Datos semilla: [semilla.md](semilla.md). Para reiniciarlos: `docker compose down -v && make up`.
+1. **Simulando sus respuestas**, para las pruebas unitarias (sección 12). No necesita red ni token.
+2. **Contra el ambiente de pruebas de Flota**, para las pruebas de integración: el mismo gateway y su mismo token, con los 30 vehículos semilla ([semilla.md](semilla.md)). La URL del ambiente la publica el líder del gateway (sección 0).
+
+Reglas para no estorbarse entre grupos en el ambiente de pruebas (los vehículos semilla son compartidos):
+
+- **Cree sus propios vehículos de prueba** en vez de gastar los de la semilla: `POST /vehiculos` (alcance `vehiculos:escribir`) con un `id` que lleve el nombre de su grupo, por ejemplo `viajes-prueba-001`, y una ubicación dentro de Bogotá. Al terminar, libérelo y elimínelo con `DELETE /vehiculos/{id}` (Flota no deja eliminar uno que esté `en_viaje`).
+- Si usa uno de la semilla, **déjelo `disponible` al terminar**.
+- Si quedaron alterados, pida al equipo de Flota que restablezca los datos semilla.
+- Si el gateway publica la documentación interactiva (Swagger UI), estará en `/flota/docs`.
 
 ## 10. Generar un cliente desde el contrato
 
@@ -494,9 +508,12 @@ class FlotaClientTest {
 }
 ```
 
-2. **Usar Flota de verdad, en local.** Para pruebas de integración: `make up` levanta Flota con sus 30 vehículos semilla (sección 9), y `docker compose down -v && make up` los restablece. Las coordenadas y los vehículos concretos están en [semilla.md](semilla.md).
+2. **Usar el ambiente de pruebas de Flota** (sección 9), para las pruebas de integración. Las coordenadas y los vehículos concretos están en [semilla.md](semilla.md).
 
 ## 13. Para el líder del gateway: qué necesita Flota
+
+**Cómo quedó en el APIM del clúster:** dos APIs separadas. `flota` → CRUD (quita `/flota`) y `flota-mid` → MID (quita `/flota-mid`). Así las rutas del MID son `/flota-mid/recomendaciones/vehiculo` y `/flota-mid/flota/alertas`, y la regla especial de la tabla de abajo para `/flota/alertas` **ya no hace falta**. La tabla describe el diseño original con un solo prefijo (el del repositorio `ApiGateway`).
+
 
 | Ruta pública del gateway | Se reenvía a (sin el prefijo `/flota`) | Alcance | Espera máxima recomendada |
 | --- | --- | --- | --- |
@@ -506,13 +523,14 @@ class FlotaClientTest {
 | `POST`, `PUT`, `PATCH`, `DELETE /flota/vehiculos...` | igual | `vehiculos:escribir` | 5 s |
 | `GET /flota/health` | `GET /health` | ninguno (público) | 2 s |
 | `GET /flota/docs`, `/flota/openapi.json` | igual | ninguno (opcional publicarlos) | 5 s |
-| `GET /flota/recomendaciones/vehiculo`, `/flota/alertas` | **MID Flota** (otro servicio; aún no implementado) | por definir | 10 s |
+| `GET /flota/recomendaciones/vehiculo` | **MID Flota** (otro servicio): `GET /recomendaciones/vehiculo`, **quitando** `/flota` | `recomendaciones:leer` (propuesto) | 15 s |
+| `GET /flota/alertas` | **MID Flota**: `GET /flota/alertas`, **sin quitar** `/flota` (la ruta del MID ya empieza por ahí) | `alertas:leer` (propuesto) | 15 s |
 
 Reglas que debe cumplir el gateway **por Flota** (si no, el servicio no funciona o no es seguro):
 
 1. **Agregar `X-Gateway-Secret: <valor>`** a toda petición que reenvíe. El valor es el `GATEWAY_SECRET` configurado en Flota (un secreto por servicio; no es el token de los clientes). Sin esa cabecera, Flota responde `401 gateway_no_autorizado`.
 2. **Descartar `X-Gateway-Secret` si el cliente la trae**, y poner la propia. Si no, un cliente podría falsificarla.
-3. **Quitar el prefijo `/flota`** al reenviar (Flota publica `/vehiculos`, no `/flota/vehiculos`).
+3. **Quitar el prefijo `/flota`** al reenviar (Flota publica `/vehiculos`, no `/flota/vehiculos`). La única excepción es `GET /flota/alertas` del MID, que se reenvía tal cual (ver la tabla). La guía del MID, con todo lo que necesita el gateway de él, es su propio documento de integración.
 4. **Validar token y alcances antes de reenviar.** Flota no los vuelve a validar; solo los declara en el contrato.
 5. **Dejar pasar el estado y el cuerpo de los errores sin cambiarlos** (son JSON con `codigo`, `mensaje` y `detalle`; los consumidores programan contra `codigo`). No los reemplace por páginas HTML.
 6. **Si Flota no responde** (conexión rechazada o espera agotada), responder `503` con el mismo formato de error. El paso 10 de la demostración lo exige.
