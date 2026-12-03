@@ -2,7 +2,7 @@
 
 Cómo llevar a Azure los **cuatro servicios de Flota** (CRUD, MID, servicio de tokens y gateway). Esta guía es la principal: los repositorios `ApiFlotaMID` y `ApiWategay` tienen la suya y apuntan aquí para la parte compartida.
 
-> **Estado.** Todo el código de despliegue está escrito y se validó con las herramientas de línea de comandos (ver [«Qué se verificó»](#qué-se-verificó-y-qué-no)). **No se ha desplegado nunca en una suscripción real**: la primera vez puede pedir un ajuste menor, y los puntos más probables están marcados en [«Si algo falla»](#si-algo-falla).
+> **Estado.** Todo el código de despliegue está escrito y se validó con las herramientas de línea de comandos (ver [«Qué se verificó»](#6-qué-se-verificó-y-qué-no)). **No se ha desplegado nunca en una suscripción real**: la primera vez puede pedir un ajuste menor, y los puntos más probables están marcados en [«Si algo falla»](#si-algo-falla).
 
 ## 1. Qué se crea
 
