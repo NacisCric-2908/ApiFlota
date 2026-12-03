@@ -1,8 +1,8 @@
 # Pendientes del API CRUD de Flota
 
-Estado: **versión 1.0.0** terminada (rama `main`, tag `v1.0.0`; qué incluye: [CHANGELOG.md](CHANGELOG.md)). Aquí está lo que falta para que el servicio se use de verdad, ordenado por prioridad.
+Estado: **versión 1.0.1** en `main` (contrato 3.0.3 y documentación del gateway real; 1.0.0 en el tag `v1.0.0`; qué incluye: [CHANGELOG.md](CHANGELOG.md)). Aquí está lo que falta para que el servicio se use de verdad, ordenado por prioridad.
 
-**Cómo usar este archivo:** marquen `[x]` al terminar, escriban su nombre como responsable y trabajen cada punto en una rama `feature/...` (ver [CONTRIBUTING.md](CONTRIBUTING.md)). Última revisión: 2026-11-22.
+**Cómo usar este archivo:** marquen `[x]` al terminar, escriban su nombre como responsable y trabajen cada punto en una rama `feature/...` (ver [CONTRIBUTING.md](CONTRIBUTING.md)). Última revisión: 2026-12-02.
 
 ## 1. Bloqueantes: sin esto nadie más puede usar Flota
 
@@ -17,14 +17,15 @@ Estado: **versión 1.0.0** terminada (rama `main`, tag `v1.0.0`; qué incluye: [
 - [x] **CI/CD escrito:** `.github/workflows/ci.yml` (pruebas y validación de Bicep en cada pull request) y `cd.yml` (construye la imagen y despliega a Azure al fusionar a `main`, con OIDC, sin contraseñas guardadas). **Falta correrlo de verdad**: ver el punto siguiente.
 - [ ] **Configurar Azure y GitHub (una sola vez)**: todo el código ya está; falta ejecutarlo con su suscripción. Pasos exactos en [docs/despliegue-azure.md](docs/despliegue-azure.md): `infra/scripts/01-plataforma.sh` (ACR, entorno de solo consumo, Cosmos DB serverless, logs con tope), `02-acceso-github.sh` (OIDC) y, en el repositorio del gateway, `scripts/03-secretos-produccion.sh`. Luego el primer despliegue, en orden: ApiFlota → ApiFlotaMID → ApiWategay. **Nada se ha ejecutado contra Azure**: el primer intento puede pedir un ajuste (los puntos probables están en «Si algo falla»). Debe quedar un **ambiente de pruebas** con los 30 vehículos semilla. Presupuesto estimado de Flota: ≈ $6 al mes. Responsable: ______
 - [ ] **Reglas de rama y flujo con pull requests** en `main` y `develop` (marcar el job `pruebas` del CI como requerido). Responsable: ______
-- [ ] **Datos de conexión del gateway:** completar la sección 0 de [docs/integracion.md](docs/integracion.md) (la URL que imprime el despliegue del gateway y el `client_id`/secreto de cada MID, por canal seguro). El formato del token ya está documentado. Responsable: ______
+- [x] **Datos de conexión del gateway:** sección 0 de [docs/integracion.md](docs/integracion.md) completa: el gateway del clúster es Azure API Management (`https://rodar-api-gateway.azure-api.net`), sin token por ahora.
 
-## 2. Gateway (a cargo del líder y su compañero)
+## 2. Gateway (a cargo de Jan, líder del gateway)
 
-Tareas del líder según el documento de requisitos del clúster (sección 8). Lo que necesita Flota del gateway está en [docs/integracion.md](docs/integracion.md), sección 13.
+El gateway real es **Azure API Management** (`https://rodar-api-gateway.azure-api.net`, grupo `rodar`). El repositorio `ApiGateway` (KrakenD + servicio de tokens) quedó como implementación alternativa y probada del diseño con tokens. Lo que necesita Flota del gateway está en [docs/integracion.md](docs/integracion.md), sección 13.
 
-- [ ] Definir con los tres grupos los alcances y **emitir las tres credenciales** (un `client_id` por MID).
-- [ ] Que `/token` funcione y que cada prefijo (`/flota`, `/cuentas`, `/viajes`) enrute al servicio correcto.
+- [x] Cada prefijo (`/flota`, `/flota-mid`, `/cuentas`, `/liquidacion`, `/viajes`) enruta al servicio correcto (comprobado con GET el 2026-12-02).
+- [ ] Publicar `/viajes-mid` (el MID de Viajes) en el APIM: es lo único que bloquea la demostración.
+- [ ] (Opcional) Tokens y alcances: hoy `/token` responde 404 y no se valida token. Los MID ya funcionan con y sin token.
 - [ ] Reglas por Flota: agregar `X-Gateway-Secret` a lo que reenvía, descartar la que traiga el cliente, quitar el prefijo `/flota`, dejar pasar los errores sin cambiarlos, responder `503` si Flota no responde y esperas de hasta 15 s en `/clima` y `/direccion`.
 - [ ] Colección de pruebas (Postman o similar) que ejecute el flujo completo de la demostración (11 pasos).
 - [ ] Revisar con los grupos consumidores los pull requests de contratos.
