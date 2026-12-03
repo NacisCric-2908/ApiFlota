@@ -1,6 +1,12 @@
 # Contexto para continuar el trabajo en un chat nuevo
 
-Pegue o pida leer este archivo al empezar. Resume dónde quedó todo (2026-11-25). Detalles: `PENDIENTES.md`, `CHANGELOG.md`, `docs/README.md` y el `.drawio`.
+Pegue o pida leer este archivo al empezar. Resume dónde quedó todo (2026-11-25; actualizado el 2026-12-02). Detalles: `PENDIENTES.md`, `CHANGELOG.md`, `docs/README.md` y el `.drawio`.
+
+## Actualización 2026-12-02 (lo más reciente manda)
+- **Gateway real del clúster: Azure API Management** `https://rodar-api-gateway.azure-api.net` (Jan). **No pide token** (`/token` → 404), solo agrega `X-Gateway-Secret` y quita el prefijo. Prefijos: `/flota` (CRUD), `/flota-mid` (MID), `/viajes`, `/cuentas`, `/liquidacion` (MID Cuentas); falta `/viajes-mid`.
+- El MID de Flota funciona **con o sin** token (si `/token` da 404, sigue sin token). CRUD y MID tienen `docs/openapi-3.0.3.json` para el APIM.
+- Repos en GitHub: `NacisCric-2908/ApiFlota`, `ApiFlotaMID`, `ApiGateway` (la carpeta local del gateway se llama `ApiGateway`). `develop` → `main` fusionado en los tres.
+- Guía del clúster para todos los equipos: carpeta `docs/cluster/` del repo `ApiGateway`.
 
 ## Proyecto
 Clúster **Rodar** (scooters y bicicletas compartidas), materia Desarrollo Web Backend. Tres grupos: **Flota** (nosotros, MongoDB), Cuentas (PostgreSQL, Java/Spring o Python) y Viajes y zonas (PostgreSQL + PostGIS, Python/FastAPI). Cada grupo: un CRUD + un MID, contrato OpenAPI, un API de tercero. Requisitos del clúster: `X1.cluster-rodar.md` (este repo). El enunciado general no se ha visto.

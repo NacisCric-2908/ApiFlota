@@ -68,6 +68,8 @@ En el repositorio `ApiWategay`: `scripts/03-secretos-produccion.sh`. Genera las 
 
 ### Paso 4. Primer despliegue (en este orden)
 
+> **Nota (2026-12-02):** el clúster usa como gateway el **Azure API Management** de Jan (`https://rodar-api-gateway.azure-api.net`), no el KrakenD del paso 3. Para Flota basta desplegar el CRUD y el MID; el APIM los publica con los prefijos `/flota` y `/flota-mid`.
+
 Cada repositorio despliega al fusionar a `main` (o con **Actions → Despliegue a Azure → Run workflow**). La primera vez, en este orden, porque cada servicio necesita la dirección del anterior:
 
 1. **ApiFlota** (el CRUD).

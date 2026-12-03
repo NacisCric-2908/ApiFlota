@@ -7,7 +7,8 @@ Servicio de inventario de scooters y bicicletas del **Clúster Rodar** (grupo Fl
 | **Lenguaje y framework** | Python 3.12 y FastAPI |
 | **Dependencias** | [uv](https://docs.astral.sh/uv/) (`pyproject.toml` y `uv.lock`) |
 | **Base de datos** | MongoDB 7 (en producción puede ser Cosmos DB con API de Mongo: solo cambia `MONGO_URI`) |
-| **Contrato** | [`docs/openapi.json`](docs/openapi.json) (alcances y errores declarados); con la API en marcha, también en `/docs` |
+| **Contrato** | [`docs/openapi.json`](docs/openapi.json) (OpenAPI 3.1, alcances y errores declarados) y [`docs/openapi-3.0.3.json`](docs/openapi-3.0.3.json) (para Azure API Management); con la API en marcha, también en `/docs` |
+| **En la nube** | Por el gateway del clúster: `https://rodar-api-gateway.azure-api.net/flota/...` (ver [docs/integracion.md](docs/integracion.md#0-datos-de-conexión)) |
 | **Todo corre en Docker** | No hace falta instalar Python, uv ni MongoDB |
 
 ## Documentación
@@ -66,7 +67,7 @@ Reglas de diseño que conviene conocer:
 - **Coordenadas:** GeoJSON `[longitud, latitud]`; en parámetros de consulta, `lat` y `lng`.
 - **Cercanía:** `lat` y `lng` van juntas; `radioMetros` vale 500 si se omite. El resultado va del más cercano al más lejano con `distanciaMetros`.
 - **Transiciones de estado:** `disponible` → `en_viaje` o `mantenimiento`; `en_viaje` → `disponible` o `mantenimiento`; `mantenimiento` → `disponible`. Repetir el estado actual responde 409. El cambio es una única operación condicional en MongoDB: si dos peticiones compiten por el mismo vehículo, solo una gana.
-- **Seguridad:** los alcances los valida el API Gateway. Este servicio rechaza con 401 toda petición sin la cabecera `X-Gateway-Secret` correcta (excepto `/health`, `/docs` y `/openapi.json`).
+- **Seguridad:** los alcances los validaría el API Gateway (hoy el APIM del clúster no pide token). Este servicio rechaza con 401 toda petición sin la cabecera `X-Gateway-Secret` correcta (excepto `/health`, `/docs` y `/openapi.json`).
 
 ## Ficha de las APIs de terceros
 
@@ -93,7 +94,7 @@ Ver [`.env.example`](.env.example). Las sensibles (`MONGO_URI`, `GATEWAY_SECRET`
 | `make test` | Pruebas |
 | `make add pkg=httpx` | Agrega una dependencia con uv (dev: `pkg="--dev pytest-cov"`) |
 | `make lock` | Re-resuelve `uv.lock` |
-| `make openapi` | Regenera `docs/openapi.json` |
+| `make openapi` | Regenera `docs/openapi.json` y `docs/openapi-3.0.3.json` |
 | `make docs-semilla` | Regenera `docs/semilla.md` |
 | `make localidades` | Regenera el GeoJSON de localidades desde Datos Abiertos Bogotá |
 
