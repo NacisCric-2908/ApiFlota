@@ -4,23 +4,26 @@ Para los grupos que consumen este servicio (MID de Viajes y zonas, MID de Flota,
 
 ## 0. Datos de conexión
 
-El gateway ya está definido y probado (repositorio **ApiWategay**: `docs/consumo.md` explica todo lo de abajo con más detalle). Solo faltan los valores que se conocen al desplegarlo en Azure; los entrega el líder del gateway.
+**El gateway del clúster es Azure API Management** (lo administra Jan, líder del gateway). Hoy **no pide token**: basta con llamar a la URL con el prefijo correcto. El gateway agrega por su cuenta la cabecera `X-Gateway-Secret` y quita el prefijo antes de reenviar.
 
 | Dato | Valor |
 | --- | --- |
-| URL base del gateway | _por completar: la imprime el despliegue (`https://rodar-gateway.<…>.azurecontainerapps.io`)_ |
-| Pedir un token | `POST {gateway}/token` con `grant_type=client_credentials`, `client_id`, `client_secret` y (opcional) `scope`, como formulario; o `Authorization: Basic` con `client_id:client_secret`. Respuesta: `{"access_token", "token_type":"Bearer", "expires_in":900, "scope"}`. El token dura 15 minutos |
-| Usar el token | `Authorization: Bearer <access_token>` en cada petición |
-| Prefijo de Flota | `/flota` (el gateway lo quita al reenviar, salvo en `/flota/alertas`, que es del MID) |
-| `client_id` y secreto de su MID | _por completar: los entrega el líder del gateway a cada grupo por un canal seguro_ |
-| Alcances de Flota | `vehiculos:leer`, `vehiculos:escribir` (CRUD) · `recomendaciones:leer`, `alertas:leer` (MID) |
+| URL base del gateway | `https://rodar-api-gateway.azure-api.net` |
+| Prefijo del CRUD de Flota | `/flota` (el gateway lo quita: `GET {gateway}/flota/vehiculos` llega aquí como `GET /vehiculos`) |
+| Prefijo del MID de Flota | `/flota-mid` (otro servicio: `GET {gateway}/flota-mid/recomendaciones/vehiculo`, `GET {gateway}/flota-mid/flota/alertas`) |
+| Token | **No se pide hoy.** `POST {gateway}/token` responde 404. El modelo de token y alcances (abajo, sección 3) es el que pide el enunciado; está implementado en el repositorio `ApiGateway` y se puede encender en el APIM más adelante |
+| Contrato para importar en el APIM | [`openapi-3.0.3.json`](openapi-3.0.3.json) (API Management no acepta 3.1; el original es [`openapi.json`](openapi.json)) |
+| Alcances de Flota (si se enciende el token) | `vehiculos:leer`, `vehiculos:escribir` (CRUD) · `recomendaciones:leer`, `alertas:leer` (MID) |
 | Ambiente de pruebas de Flota | El mismo gateway: Flota arranca con los 30 vehículos semilla. Ver la sección 9 |
 
 ```bash
-TOKEN=$(curl -s -X POST "$GATEWAY/token" -d grant_type=client_credentials \
-  -d client_id=mid-viajes -d client_secret="$CLIENT_SECRET" | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
-curl -H "Authorization: Bearer $TOKEN" "$GATEWAY/flota/vehiculos/veh-0001"
+GATEWAY=https://rodar-api-gateway.azure-api.net
+curl "$GATEWAY/flota/health"
+curl "$GATEWAY/flota/vehiculos/veh-0001"
+curl "$GATEWAY/flota/vehiculos?lat=4.711&lng=-74.0721&radioMetros=300&estado=disponible"
 ```
+
+Si algún día se enciende el token, solo cambia esto: primero se pide (`POST {gateway}/token` con `grant_type=client_credentials`, `client_id`, `client_secret`, como formulario; dura 15 minutos) y se envía `Authorization: Bearer <access_token>` en cada petición.
 
 ## 1. Quién usa qué
 
@@ -34,13 +37,13 @@ curl -H "Authorization: Bearer $TOKEN" "$GATEWAY/flota/vehiculos/veh-0001"
 
 Toda llamada entre grupos pasa por el **API Gateway**. El servicio no es accesible directamente y rechaza con `401` cualquier petición que no traiga la cabecera `X-Gateway-Secret` correcta (la agrega el gateway al reenviar; **los consumidores no la envían ni la conocen**).
 
-- Este servicio publica sus rutas **sin prefijo** (`/vehiculos`). Se asume que el gateway las expone bajo `/flota` y quita el prefijo al reenviar (`GET {gateway}/flota/vehiculos` llega aquí como `GET /vehiculos`). Confirmarlo con el líder del gateway.
+- Este servicio publica sus rutas **sin prefijo** (`/vehiculos`). El gateway las expone bajo `/flota` y quita el prefijo al reenviar (`GET {gateway}/flota/vehiculos` llega aquí como `GET /vehiculos`). Confirmado en el APIM del clúster.
 - **Flota es un servicio independiente, desplegado en la nube.** No hay nada que instalar, clonar ni levantar: se consume por el gateway con el token de su MID. Para probar, vea la sección 9 (ambiente de pruebas) y la sección 12 (respuestas simuladas).
 - **Llamada entre el MID de Flota y su propio CRUD (S2S, dentro del mismo entorno, sin pasar por el gateway):** también debe enviar la cabecera `X-Gateway-Secret` con el valor de `GATEWAY_SECRET` de Flota.
 
 ## 3. Autenticación y alcances
 
-El gateway emite los tokens (ruta `/token`, credenciales por MID) y valida token y alcances **antes** de reenviar. Este servicio no vuelve a validarlos; solo los declara en el contrato (`security` de cada operación).
+**Estado actual:** el APIM del clúster no pide token (sección 0). Lo que sigue describe el diseño pedido por el enunciado, ya implementado en el repositorio `ApiGateway`. En ese diseño, el gateway emite los tokens (ruta `/token`, credenciales por MID) y valida token y alcances **antes** de reenviar. Este servicio no vuelve a validarlos; solo los declara en el contrato (`security` de cada operación).
 
 | Alcance | Permite |
 | --- | --- |
@@ -508,6 +511,9 @@ class FlotaClientTest {
 2. **Usar el ambiente de pruebas de Flota** (sección 9), para las pruebas de integración. Las coordenadas y los vehículos concretos están en [semilla.md](semilla.md).
 
 ## 13. Para el líder del gateway: qué necesita Flota
+
+**Cómo quedó en el APIM del clúster:** dos APIs separadas. `flota` → CRUD (quita `/flota`) y `flota-mid` → MID (quita `/flota-mid`). Así las rutas del MID son `/flota-mid/recomendaciones/vehiculo` y `/flota-mid/flota/alertas`, y la regla especial de la tabla de abajo para `/flota/alertas` **ya no hace falta**. La tabla describe el diseño original con un solo prefijo (el del repositorio `ApiGateway`).
+
 
 | Ruta pública del gateway | Se reenvía a (sin el prefijo `/flota`) | Alcance | Espera máxima recomendada |
 | --- | --- | --- | --- |
